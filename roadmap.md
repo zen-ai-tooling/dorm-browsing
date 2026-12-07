@@ -6,4 +6,4 @@
 - [x] 4. Library Walk: 4 benches, bike racks, trash+recycling, campus map sign + "You are here" popup (tap = quick-travel), Me menu += Backyard/Study
 - [x] 5. Backyard: rename, remove plants, stone path, fire pit + chairs + flames + weekend residents + lines, garden beds + stages + Sam weekends, hammock pill, daily chalk, Sat BBQ / Sun volleyball, little free library + Reading list, clothesline, bikes, fireflies/leaves
 - [x] 6. Dev panel: teleport Backyard/front door, weekday override
-- [x] 7. Tests + typecheck + browser verify (hammock pill code-complete, not browser-verified)
+- [x] 7. Tests + typecheck + browser verify (front entrance, map, BBQ, volleyball, fire-pit residents/flames, hammock entry/exit, daily book + Reading list)
