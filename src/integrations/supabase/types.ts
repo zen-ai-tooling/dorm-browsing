@@ -23,6 +23,7 @@ export type Database = {
           note: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           context?: Json | null
           created_at?: string
@@ -45,21 +46,22 @@ export type Database = {
         Row: {
           device_label: string | null
           save_version: number
-          state: Json
+          state: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           device_label?: string | null
           save_version?: number
-          state: Json
+          state: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
           device_label?: string | null
           save_version?: number
-          state?: Json
+          state?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -72,6 +74,7 @@ export type Database = {
           handle: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
