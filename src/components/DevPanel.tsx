@@ -7,7 +7,7 @@ import { signOutToGuest, useAuth } from "@/lib/auth";
 import { deleteCloudSave } from "@/lib/saveSync";
 import { sfx } from "@/game/sounds";
 import { GamePanel, IconChip } from "./GamePanel";
-import { currentHour, setHourOverride, setWeekdayOverride, useHourOverride, useTimeOverride, useWeekdayOverride } from "@/lib/timeStore";
+import { currentHour, setHourOverride, setWeekdayOverride, setMonthOverride, useHourOverride, useMonthOverride, useTimeOverride, useWeekdayOverride } from "@/lib/timeStore";
 import { PHASE_LABEL, phaseForHour } from "@/game/timeOfDay";
 import { formatHour } from "@/data/residents";
 
@@ -47,6 +47,7 @@ export const DevPanel = ({
   const timeOverride = useTimeOverride();
   const hourOverride = useHourOverride();
   const weekdayOverride = useWeekdayOverride();
+  const monthOverride = useMonthOverride();
   const shownHour = hourOverride ?? currentHour();
   const [open, setOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -169,6 +170,28 @@ export const DevPanel = ({
                 aria-pressed={active}
                 onClick={() => run(() => setWeekdayOverride(value), value === null ? "Weekday: Auto" : `Weekday: ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][value]}`)}
                 className={`rounded-[3px] border-2 border-ink px-1.5 py-0.5 font-body text-[11px] font-bold ${
+                  active ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="mb-2">
+        <div className="mb-1 font-body text-xs font-bold text-panel-foreground">Month</div>
+        <div className="flex flex-wrap gap-1">
+          {(["Auto", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const).map((label, i) => {
+            const value = i === 0 ? null : i;
+            const active = monthOverride === value;
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={active}
+                onClick={() => run(() => setMonthOverride(value), `Month: ${label}`)}
+                className={`rounded-[3px] border-2 border-ink px-1 py-0.5 font-body text-[10px] font-bold ${
                   active ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
                 }`}
               >

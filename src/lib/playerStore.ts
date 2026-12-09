@@ -1,3 +1,4 @@
+import { bonusSnackFor, HIDDEN_NOTES, LOST_FOUND_COINS, lostItemForDate, NOTES_POSTER_ID, SHAKES_TO_DROP, SNACKS, vendingForDate, VENDING_PRICE, vendOutcome, vendRoll, type LostItem, type Snack, type VendOutcome } from "@/data/delight";
 import { useSyncExternalStore } from "react";
 import {
   BULLETIN_MAX_PINS,
@@ -129,7 +130,34 @@ export interface PlayerState {
   /** books taken from the little free library (newest last) */
   readingList: Array<Book & { date: string }>;
   lastBookDate: string | null;
+  /** Delight Pack: vending machine (one buy per real day) + the Snack log */
+  snacksTried: string[];
+  lastVendingDate: string | null;
+  /** a paid-for snack still stuck in the coil — always delivered, even after a reload */
+  stuckSnack: { date: string; slot: string; shakes: number } | null;
+  /** Lost & Found: carrying today's item / delivered on this date */
+  lostCarryDate: string | null;
+  lostDeliveredDate: string | null;
+  /** hidden notes found (ids from HIDDEN_NOTES) */
+  notesFound: string[];
 }
+
+const strList = (v: unknown, ok: (x: string) => boolean) =>
+  Array.isArray(v) ? Array.from(new Set(v.filter((x): x is string => typeof x === "string" && ok(x)))) : [];
+const dateOrNull = (v: unknown) => (typeof v === "string" ? v : null);
+/** Delight Pack fields, validated one by one (older saves start empty) */
+export const normalizeDelight = (parsed: Partial<PlayerState>) => {
+  const st = parsed.stuckSnack as PlayerState["stuckSnack"] | undefined;
+  return {
+    snacksTried: strList(parsed.snacksTried, (id) => SNACKS.some((sn) => sn.id === id)),
+    lastVendingDate: dateOrNull(parsed.lastVendingDate),
+    stuckSnack: st && typeof st.date === "string" && typeof st.slot === "string" && typeof st.shakes === "number"
+      ? { date: st.date, slot: st.slot, shakes: Math.max(0, Math.floor(st.shakes)) } : null,
+    lostCarryDate: dateOrNull(parsed.lostCarryDate),
+    lostDeliveredDate: dateOrNull(parsed.lostDeliveredDate),
+    notesFound: strList(parsed.notesFound, (id) => HIDDEN_NOTES.some((n) => n.id === id)),
+  };
+};
 
 const zeroHearts = (): Record<ResidentId, number> => ({ sam: 0, jordan: 0 });
 const noTalks = (): Record<ResidentId, string | null> => ({ sam: null, jordan: null });
@@ -190,6 +218,12 @@ const defaultState = (): PlayerState => ({
   professorPetted: false,
   readingList: [],
   lastBookDate: null,
+  snacksTried: [],
+  lastVendingDate: null,
+  stuckSnack: null,
+  lostCarryDate: null,
+  lostDeliveredDate: null,
+  notesFound: [],
 });
 
 /** Iteration 28 fields: floor, door + who has noticed the latest door change */
@@ -364,6 +398,7 @@ export const normalizeSave = (raw: unknown): PlayerState => {
             .slice(-30)
         : [],
       lastBookDate: typeof parsed.lastBookDate === "string" ? parsed.lastBookDate : null,
+      ...normalizeDelight(parsed),
     };
     Object.assign(next, normalizeCustomize(parsed, next.ownedItemIds));
     // placed colours must be palette colours (Original = no tint)
@@ -409,6 +444,8 @@ const writeLocal = () => {
     /* storage full or blocked — in-memory state still works this session */
   }
 };
+
+const addTried = (tried: string[], snacks: Snack[]) => Array.from(new Set([...tried, ...snacks.map((sn) => sn.id)]));
 
 const persist = () => {
   state.savedAt = Date.now();
@@ -564,6 +601,14 @@ export const devActions = {
     set({ coins: 0 });
     writeDev({ ...dev, unlimited: false });
   },
+  resetVendingAndLost() {
+    if (!dev.enabled) return;
+    set({ lastVendingDate: null, stuckSnack: null, lostCarryDate: null, lostDeliveredDate: null });
+  },
+  resetNotes() {
+    if (!dev.enabled) return;
+    set({ notesFound: [], ownedItemIds: state.ownedItemIds.filter((i) => i !== NOTES_POSTER_ID) });
+  },
   resetFountain() {
     if (!dev.enabled || state.lastFountainDate !== todayKey()) return;
     const reward = fortuneForDate(todayKey());
@@ -695,6 +740,73 @@ export const playerActions = {
     if (state.professorPetted) return false;
     set({ professorPetted: true });
     return true;
+  },
+  /**
+   * Vending machine: 5 coins, once a real day. The date+slot roll decides stuck (1/8) or a
+   * bonus double drop (1/20) — never both. A stuck snack is paid for and always delivered.
+   */
+  buyVending(slot: string): { outcome: VendOutcome; snacks: Snack[] } | null {
+    const date = todayKey();
+    if (state.lastVendingDate === date || state.stuckSnack) return null;
+    const snack = vendingForDate(date).find((sn) => sn.slot === slot);
+    if (!snack || !canAfford(VENDING_PRICE)) return null;
+    const coins = isUnlimited() ? state.coins : state.coins - VENDING_PRICE;
+    const outcome = vendOutcome(vendRoll(date, slot));
+    if (outcome === "stuck") {
+      set({ coins, lastVendingDate: date, stuckSnack: { date, slot, shakes: 0 } });
+      return { outcome, snacks: [] };
+    }
+    const snacks = outcome === "double" ? [snack, bonusSnackFor(date, slot)] : [snack];
+    set({ coins, lastVendingDate: date, snacksTried: addTried(state.snacksTried, snacks) });
+    sfx.coin();
+    return { outcome, snacks };
+  },
+  /** shake the machine: the stuck snack drops on the second shake */
+  shakeVending(): Snack | null {
+    const st = state.stuckSnack;
+    if (!st) return null;
+    const shakes = st.shakes + 1;
+    if (shakes < SHAKES_TO_DROP) {
+      set({ stuckSnack: { ...st, shakes } });
+      return null;
+    }
+    const snack = vendingForDate(st.date).find((sn) => sn.slot === st.slot) ?? SNACKS[0]!;
+    set({ stuckSnack: null, snacksTried: addTried(state.snacksTried, [snack]) });
+    return snack;
+  },
+  /** Lost & Found: pick up today's item for its owner (no timer, back in the box tomorrow) */
+  carryLostItem() {
+    const date = todayKey();
+    const item = lostItemForDate(date);
+    if (!item.owner || state.lostDeliveredDate === date || state.lostCarryDate === date) return false;
+    set({ lostCarryDate: date });
+    return true;
+  },
+  /** hand today's item to its owner: +1 heart and +5 coins, once per day */
+  deliverLostItem(id: ResidentId): LostItem | null {
+    const date = todayKey();
+    const item = lostItemForDate(date);
+    if (state.lostCarryDate !== date || state.lostDeliveredDate === date || item.owner !== id) return null;
+    const before = state.friendship[id];
+    const after = Math.min(MAX_HEARTS, before + 1);
+    const gifts = giftsUnlocked(id, before, after).map((itemId) => ({ from: id, itemId }));
+    set({
+      lostCarryDate: null,
+      lostDeliveredDate: date,
+      coins: state.coins + LOST_FOUND_COINS,
+      friendship: { ...state.friendship, [id]: after },
+      pendingGifts: [...state.pendingGifts, ...gifts],
+    });
+    sfx.coin();
+    return item;
+  },
+  /** reading a hidden note logs it; all ten unlock the Floor 3 Archives poster once */
+  findNote(id: string): { first: boolean; unlocked: boolean } {
+    if (!HIDDEN_NOTES.some((n) => n.id === id) || state.notesFound.includes(id)) return { first: false, unlocked: false };
+    const notesFound = [...state.notesFound, id];
+    const unlocked = notesFound.length === HIDDEN_NOTES.length && !state.ownedItemIds.includes(NOTES_POSTER_ID);
+    set({ notesFound, ...(unlocked ? { ownedItemIds: [...state.ownedItemIds, NOTES_POSTER_ID], newestItemId: NOTES_POSTER_ID } : {}) });
+    return { first: true, unlocked };
   },
   /** little free library: one book per real day, onto the Reading list */
   takeBook() {

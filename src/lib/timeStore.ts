@@ -40,6 +40,17 @@ export const getWeekdayOverride = () => weekdayOverride;
 /** the weekday the world runs on right now */
 export const currentWeekday = (now: Date = new Date()): number => weekdayOverride ?? now.getDay();
 
+/** dev month override (1–12); null = Auto (real month). Session only. */
+let monthOverride: number | null = null;
+export const setMonthOverride = (m: number | null) => {
+  monthOverride = m === null ? null : ((Math.round(m) - 1) % 12 + 12) % 12 + 1;
+  emit();
+};
+export const getMonthOverride = () => monthOverride;
+/** the month (1–12) the world runs on right now */
+export const currentMonth = (now: Date = new Date()): number => monthOverride ?? now.getMonth() + 1;
+export const useMonthOverride = () => useSyncExternalStore(subscribe, getMonthOverride, () => null);
+
 /** the local hour the world runs on right now */
 export const currentHour = (now: Date = new Date()): number => hourOverride ?? now.getHours();
 

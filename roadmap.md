@@ -1,9 +1,13 @@
-# Campus Polish (front entrance, backyard, smaller oak, Messing Library)
+# Delight Pack (+ campus night fixes)
 
-- [x] 1. Rename Hale → Messing (sign, popup lines, dev label)
-- [x] 2. Front entrance: DOORWAYS [24,22]+[25,22], path x24-25 rows 23-34, glass door + mat row 21, awning + plaque + night light, bike rack, move exterior tree, frontDoor waypoint, ≤80-tile route test
-- [x] 3. CAMPUS_H 60→66, Quad re-spaced rows 51-64, oak 65% at (52,61), axis clear, props/waypoints/QUICK_TRAVEL/graph
-- [x] 4. Library Walk: 4 benches, bike racks, trash+recycling, campus map sign + "You are here" popup (tap = quick-travel), Me menu += Backyard/Study
-- [x] 5. Backyard: rename, remove plants, stone path, fire pit + chairs + flames + weekend residents + lines, garden beds + stages + Sam weekends, hammock pill, daily chalk, Sat BBQ / Sun volleyball, little free library + Reading list, clothesline, bikes, fireflies/leaves
-- [x] 6. Dev panel: teleport Backyard/front door, weekday override
-- [x] 7. Tests + typecheck + browser verify (front entrance, map, BBQ, volleyball, fire-pit residents/flames, hammock entry/exit, daily book + Reading list)
+- [ ] A1 Outdoor light pools (outdoor flag, hue/alpha/cutout, remove strip, bulb pools, test)
+- [ ] A2 Library windows normal blend, clock face, cream sign at night
+- [ ] A3 Winter oak bare branches + snow caps; dev month override
+- [ ] A4 Volleyball net/players/ball+shadow; fire-pit chair seats + sit; Sam route; reachability test; weekday test fix
+- [ ] B1 Common room ambient animations (kitchen, study, lounge)
+- [ ] B2 Vending machine daily treat + Snack log
+- [ ] B3 Lost & Found delivery
+- [ ] B4 Ten hidden notes + Notes log + Floor 3 Archives poster
+- [ ] B5 Elevator + Floor 4 tease
+- [ ] Dev panel: month override, reset vending/L&F, reveal/reset notes
+- [ ] Tests + browser verify

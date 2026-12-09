@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { ROOMS } from "./dorm";
 import { ITEM_CATALOG, isShopItem, type Rotation } from "./items";
 import { canPlaceIn } from "./placement";
+import { baseGrid, FLOOR, reachableFrom } from "./floorplan";
 import {
+  awayDestination,
+  MY_DOOR_TILE,
   blockAt,
   giftsUnlocked,
   knockResponse,
@@ -67,12 +70,30 @@ describe("schedules", () => {
   });
 
   test("the table: Sam 9am kitchen, 2pm away at the clay studio, 3am asleep; Jordan 7am on a run, 6pm at home", () => {
-    expect(blockAt("sam", 9).place).toBe("kitchen");
-    expect(blockAt("sam", 14).awayNote).toBe("at the clay studio");
-    expect(blockAt("sam", 3).place).toBe("bed");
-    expect(blockAt("jordan", 7).awayNote).toBe("out on a run");
-    expect(blockAt("jordan", 18).place).toBe("room");
-    expect(blockAt("jordan", 20).place).toBe("lounge");
+    // weekday table: pass Wednesday explicitly so Fri–Sun fire-pit nights never break this test
+    expect(blockAt("sam", 9, 3).place).toBe("kitchen");
+    expect(blockAt("sam", 14, 3).awayNote).toBe("at the clay studio");
+    expect(blockAt("sam", 3, 3).place).toBe("bed");
+    expect(blockAt("jordan", 7, 3).awayNote).toBe("out on a run");
+    expect(blockAt("jordan", 18, 3).place).toBe("room");
+    expect(blockAt("jordan", 20, 3).place).toBe("lounge");
+    expect(blockAt("jordan", 20, 6).place).toBe("firepit");
+    expect(blockAt("sam", 21, 0).place).toBe("firepit");
+  });
+
+  test("every resident place and away portal is walkable and reachable from Your Room's door", () => {
+    const grid = baseGrid();
+    const seen = reachableFrom(grid, MY_DOOR_TILE.x, MY_DOOR_TILE.y);
+    for (const r of Object.values(RESIDENTS)) {
+      for (const [place, a] of Object.entries(r.anchors)) {
+        if (place === "bed") continue; // asleep: drawn on the bed, never walked to
+        expect({ who: r.id, place, ok: grid[a.y]?.[a.x] === FLOOR && seen.has(`${a.x},${a.y}`) }).toEqual({ who: r.id, place, ok: true });
+      }
+      for (const h of [7, 14]) {
+        const p = awayDestination(r.id, h);
+        expect({ who: r.id, h, ok: seen.has(`${p.x},${p.y}`) }).toEqual({ who: r.id, h, ok: true });
+      }
+    }
   });
 
   test("next time back: Sam away at 2pm → 5pm; Jordan on a run at 7am → 8am, at the library → 5pm", () => {
@@ -83,8 +104,8 @@ describe("schedules", () => {
 
   test("no two residents share an anchor tile in the same hour", () => {
     for (let h = 0; h < 24; h++) {
-      const a = blockAt("sam", h);
-      const b = blockAt("jordan", h);
+      const a = blockAt("sam", h, 3);
+      const b = blockAt("jordan", h, 3);
       if (a.place === "away" || b.place === "away" || a.place !== b.place) continue;
       const ta = RESIDENTS.sam.anchors[a.place as keyof typeof RESIDENTS.sam.anchors];
       const tb = RESIDENTS.jordan.anchors[b.place as keyof typeof RESIDENTS.jordan.anchors];

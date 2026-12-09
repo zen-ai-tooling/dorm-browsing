@@ -302,6 +302,23 @@ export const ITEM_CATALOG: Record<string, ItemDef> = {
     unlockedByDefault: false,
   },
 
+  // Delight Pack: unlocked free by finding all ten hidden notes — never sold
+  poster_archives: {
+    blurb: "Ten notes from people who loved this floor first.",
+    id: "poster_archives",
+    name: "Floor 3 Archives",
+    category: "poster",
+    mount: "wall",
+    interactive: "art",
+    textureKey: "poster",
+    tint: 0xe9d9b0,
+    footprint: { w: 1, h: 1 },
+    solid: false,
+    price: 0,
+    unlockedByDefault: false,
+    exclusive: "gift",
+  },
+
   // ---- iteration 14: speaker + TV variants (functionally identical, visually distinct) ----
   speaker_boombox: {
     blurb: "Shoulder not included.",

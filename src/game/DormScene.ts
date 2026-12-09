@@ -32,7 +32,9 @@ import {
   type ItemDef,
   type Rotation,
 } from "@/data/items";
-import { buildCharTextures, buildTextures, buildCampusTextures } from "./textures";
+import { buildCharTextures, buildTextures, buildCampusTextures, buildDelightTextures } from "./textures";
+import { currentMonth } from "@/lib/timeStore";
+import { baseGrid, BLOCKED, COMMON_RECTS, DOORWAYS, FLOOR, GRID_H, GRID_W, HALL_RECT, CAMPUS_RECT, PERSONAL_RECTS, VOID, WALL, type Rect as PlanRect } from "@/data/floorplan";
 import { CampusLife } from "./CampusLife";
 import { CAMPUS_H, openCampusGrid, isCampusGround, isCampusPath, WAYPOINTS, isOutdoorTile, OUTDOOR_SPEED, JOG_SPEED, QUICK_TRAVEL, FRONT_PATH, BACKYARD, isBackyardPath, FIRE_PIT, GARDEN_BEDS, HAMMOCK, gardenStage, firePitLit, bbqOn, volleyballOn, chalkForDate, leafPhaseForMonth } from "@/data/campus";
 import { awayDestination } from "@/data/residents";
@@ -80,20 +82,7 @@ import {
 } from "./timeOfDay";
 
 export const TILE = 32;
-const GRID_W = 88;
-const GRID_H = CAMPUS_H;
-
-const VOID = 0;
-const FLOOR = 1;
-const WALL = 2;
-const BLOCKED = 3;
-
-interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+type Rect = PlanRect;
 interface Zone extends Rect {
   id: string;
   label: string;
@@ -169,30 +158,18 @@ const lerpColor = (a: number, b: number, k: number) => {
 const HALL: Zone = {
   id: "hall",
   label: "Hallway",
-  x: 2,
-  y: 17,
-  w: 66,
-  h: 5,
+  ...HALL_RECT,
   floor: 0xdcd3c3,
   wall: NEUTRAL_WALL,
   kind: "hall",
 };
 
-/** tight footprints: sized to their contents, not cavernous */
-const PERSONAL_RECTS: Rect[] = [
-  { x: 6, y: 7, w: 12, h: 9 },
-  { x: 27, y: 7, w: 12, h: 9 },
-  { x: 48, y: 7, w: 12, h: 9 },
-];
 
 const COMMON: Zone[] = [
   {
     id: "lounge",
     label: "Common Lounge",
-    x: 6,
-    y: 23,
-    w: 16,
-    h: 10,
+    ...COMMON_RECTS.lounge,
     floor: 0xc9a58a,
     wall: mix(NEUTRAL_WALL, 0xa9704f, 0.35),
     kind: "common",
@@ -200,10 +177,7 @@ const COMMON: Zone[] = [
   {
     id: "study",
     label: "Study Lounge",
-    x: 28,
-    y: 23,
-    w: 14,
-    h: 10,
+    ...COMMON_RECTS.study,
     floor: 0xacb4bd,
     wall: mix(NEUTRAL_WALL, 0x5f7286, 0.35),
     kind: "common",
@@ -211,10 +185,7 @@ const COMMON: Zone[] = [
   {
     id: "kitchen",
     label: "Kitchenette",
-    x: 48,
-    y: 23,
-    w: 12,
-    h: 10,
+    ...COMMON_RECTS.kitchen,
     floor: 0xdcc9a0,
     wall: mix(NEUTRAL_WALL, 0xc9a35e, 0.3),
     floorStyle: "linoleum",
@@ -223,39 +194,13 @@ const COMMON: Zone[] = [
   {
     id: "courtyard",
     label: "Backyard",
-    x: 69,
-    y: 7,
-    w: 16,
-    h: 21,
+    ...COMMON_RECTS.courtyard,
     floor: 0x8fa876,
     wall: mix(NEUTRAL_WALL, 0x5e7a4c, 0.4),
     kind: "outdoor",
   },
 ];
 
-/** doorway carve-outs: [tileX, tileY] pairs */
-const DOORWAYS: Array<[number, number]> = [
-  // personal rooms -> hallway (bottom walls at y=16)
-  [11, 16],
-  [12, 16],
-  [32, 16],
-  [33, 16],
-  [53, 16],
-  [54, 16],
-  // common rooms -> hallway (top walls at y=22)
-  [13, 22],
-  [14, 22],
-  [34, 22],
-  [35, 22],
-  [53, 22],
-  [54, 22],
-  // courtyard <-> hallway (shared wall column x=68)
-  [68, 18],
-  [68, 19],
-  // front entrance: hallway's south wall into the gap between Lounge and Study
-  [24, 22],
-  [25, 22],
-];
 
 interface PropDef {
   key: string;
@@ -539,6 +484,7 @@ export class DormScene extends Phaser.Scene {
   preload() {
     buildTextures(this);
     buildCampusTextures(this);
+    buildDelightTextures(this);
   }
 
   create() {
@@ -610,42 +556,17 @@ export class DormScene extends Phaser.Scene {
     });
     this.myTrim = personal[0]!.wall;
     this.myZone = personal[0]!;
-    return [HALL, ...personal, ...COMMON, { id: "campus", label: "Campus", x: 1, y: 35, w: 86, h: CAMPUS_H - 35, floor: EXT_GROUND, wall: NEUTRAL_WALL, kind: "campus" }];
+    return [HALL, ...personal, ...COMMON, { id: "campus", label: "Campus", ...CAMPUS_RECT, floor: EXT_GROUND, wall: NEUTRAL_WALL, kind: "campus" }];
   }
 
   private buildGrid(zones: Zone[]) {
-    this.grid = Array.from({ length: GRID_H }, () => Array.from({ length: GRID_W }, () => VOID));
-    for (const z of zones)
-      for (let y = z.y; y < z.y + z.h; y++)
-        for (let x = z.x; x < z.x + z.w; x++) this.grid[y]![x] = FLOOR;
-    // wall ring
-    for (const z of zones)
-      if (z.kind !== "campus")
-      for (let y = z.y - 1; y <= z.y + z.h; y++)
-        for (let x = z.x - 1; x <= z.x + z.w; x++) {
-          if (y < 0 || x < 0 || y >= GRID_H || x >= GRID_W) continue;
-          if (this.grid[y]![x] === VOID) this.grid[y]![x] = WALL;
-        }
-    for (const [x, y] of DOORWAYS) this.grid[y]![x] = FLOOR;
-
-    // back-wall face: the top ring row + the first interior row read as one tall wall.
-    // Indoor rooms and the hallway get one; the courtyard (outdoor) does not.
     this.faceTiles.clear();
     this.faceOwner.clear();
-    for (const z of zones) {
-      if (z.kind !== "personal" && z.kind !== "common" && z.kind !== "hall") continue;
-      const topDoor = new Set(DOORWAYS.filter(([, dy]) => dy === z.y - 1).map(([dx]) => dx));
-      for (let x = z.x; x < z.x + z.w; x++) {
-        if (topDoor.has(x)) continue;
-        this.grid[z.y]![x] = WALL;
-        for (const y of [z.y - 1, z.y]) {
-          this.faceTiles.add(`${x},${y}`);
-          // explicit owner: the hall face shares row 16 with the bedrooms' bottom ring
-          this.faceOwner.set(`${x},${y}`, z);
-        }
-      }
-    }
-    openCampusGrid(this.grid);
+    // explicit face owner: the hall face shares row 16 with the bedrooms' bottom ring
+    this.grid = baseGrid(zones, (x, y, z) => {
+      this.faceTiles.add(`${x},${y}`);
+      this.faceOwner.set(`${x},${y}`, z as Zone);
+    });
   }
 
   /** wood planks: staggered joints + seeded per-tile grain variation (common rooms, oak, walnut) */
@@ -1316,7 +1237,7 @@ export class DormScene extends Phaser.Scene {
     const plaque = this.wallSign(t(27.6), t(22) + TILE / 2, ["FLOOR 3 · RESIDENTS"], "wood", "center");
     for (const o of plaque.objs) (o as Phaser.GameObjects.Text | Phaser.GameObjects.Graphics).setDepth(t(23) + 3);
     // warm light over the door at night, clipped to the entrance
-    this.light({ x: cx, y: t(23.2), color: 0xffd39b, radius: 70, poolDy: 40, clip: { x: t(20), y: t(21), w: t(9), h: t(9) } });
+    this.light({ x: cx, y: t(23.2), color: 0xffd39b, radius: 70, poolDy: 40, outdoor: true, clip: { x: t(20), y: t(21), w: t(9), h: t(9) } });
   }
 
   /** thin woven mat on every doorway; bedroom mats sit on the first hall floor row outside the wall */
@@ -1353,6 +1274,7 @@ export class DormScene extends Phaser.Scene {
   private chalkText: Phaser.GameObjects.Text | null = null;
   private eventStudents: Phaser.GameObjects.Sprite[] = [];
   private volleyBall: Phaser.GameObjects.Image | null = null;
+  private volleyShadow: Phaser.GameObjects.Image | null = null;
   private grillSmoke: Phaser.GameObjects.Rectangle[] = [];
   private eventKey = "";
   // hammock lounging: player sways with a "z" bubble until any movement
@@ -3139,12 +3061,13 @@ export class DormScene extends Phaser.Scene {
     // fire pit + 4 Adirondack chairs (flames + light only 18:00–01:00, see updateBackyard)
     this.firePit = this.add.sprite(t(FIRE_PIT.x + 0.5), t(FIRE_PIT.y + 1), "campus-firepit-0").setOrigin(0.5, 1).setDepth(t(FIRE_PIT.y + 1));
     this.prop({ key: "crate", x: t(FIRE_PIT.x + 0.5), y: t(FIRE_PIT.y + 1), scale: 0.01, solid: true }); // collision only
-    for (const [cx, cy, flip] of [[FIRE_PIT.x - 2, FIRE_PIT.y - 1, false], [FIRE_PIT.x + 2, FIRE_PIT.y - 1, true], [FIRE_PIT.x - 1.6, FIRE_PIT.y + 1.6, false], [FIRE_PIT.x + 1.6, FIRE_PIT.y + 1.6, true]] as const)
+    for (const [cx, cy, flip] of [[FIRE_PIT.x - 2, FIRE_PIT.y - 1, false], [FIRE_PIT.x + 2, FIRE_PIT.y - 1, true], [FIRE_PIT.x - 2, FIRE_PIT.y + 1, false], [FIRE_PIT.x + 2, FIRE_PIT.y + 1, true]] as const)
       this.add.sprite(t(cx + 0.5), t(cy + 1), "campus-chair").setOrigin(0.5, 1).setDepth(t(cy + 1)).setFlipX(flip);
     // picnic table (BBQ hub) + grill + volleyball net + little free library + clothesline + bikes
     this.prop({ key: "campus-picnic", x: t(C.x + 2.5), y: t(C.y + 10), solid: true });
     this.grill = this.add.sprite(t(C.x + 0.8), t(C.y + 8.6), "campus-grill").setOrigin(0.5, 1).setDepth(t(C.y + 8.6));
-    this.add.sprite(t(C.x + 13), t(C.y + 14), "campus-net").setOrigin(0.5, 1).setDepth(t(C.y + 14));
+    // net across the lawn: teams play north ↔ south of it
+    this.add.sprite(t(C.x + 13), t(C.y + 13), "campus-net").setOrigin(0.5, 1).setDepth(t(C.y + 13));
     this.prop({
       key: "campus-littlelib",
       x: t(C.x + 5),
@@ -3163,23 +3086,15 @@ export class DormScene extends Phaser.Scene {
     // daily chalk drawing on the path (redrawn in refreshDaily)
     this.chalk = this.add.graphics().setDepth(1.2);
     // weekend event sprites (BBQ crew / volleyball players) are built lazily in updateBackyard
-    // string lights across the backyard: tiny per-bulb cut-outs + one faint strip below
+    // string lights across the backyard: each bulb gets a tiny warm outdoor pool (no wide strip)
+    const yardClip = { x: t(C.x - 1), y: t(C.y - 1), w: t(C.w + 2), h: t(C.h + 2) };
     for (let i = 0; i < 16; i++) {
       const lx = t(C.x + 0.6) + i * 30;
       const ly = t(C.y + 1) + Math.sin(i * 0.9) * 7;
       if (lx > t(C.x + C.w)) break;
       this.add.image(lx, ly, "sparkle").setTint(0xffe9a8).setDepth(2);
-      this.light({ x: lx, y: ly, color: 0xffe3a6, radius: 8, twinkle: i * 311, pool: false });
+      this.light({ x: lx, y: ly, color: 0xffe3a6, radius: 14, twinkle: i * 311, poolDy: 10, outdoor: true, clip: yardClip });
     }
-    this.light({
-      x: t(C.x + C.w / 2),
-      y: t(C.y + 2.4),
-      color: 0xffe3a6,
-      radius: 16,
-      cut: false,
-      strip: { w: t(C.w - 1), h: 34 },
-      strength: 0.7,
-    });
     // fireflies on summer nights, drifting leaves in autumn
     for (let i = 0; i < 6; i++)
       this.backyardMotes.push(this.add.rectangle(0, 0, 3, 3, 0xf0d88f).setDepth(t(C.y + 20)).setVisible(false));
@@ -3668,6 +3583,14 @@ export class DormScene extends Phaser.Scene {
     const a = rt.def.anchors[b.place as Exclude<Block["place"], "away">];
     rt.mode = "idle";
     rt.facing = a.facing;
+    if (b.place === "firepit") {
+      // seated in a front fire-pit chair: snap onto the seat, lowered 6px, in front of the chair back
+      const seat = this.tileCenter([a.x, a.y]);
+      rt.sprite.setPosition(seat.x, seat.y + 6);
+      rt.baseY = rt.sprite.y;
+      rt.sprite.setTexture(`${rt.prefix}-${rt.facing}-0`).setDepth(t(a.y + 1) + 2);
+      return;
+    }
     rt.baseY = rt.sprite.y;
     rt.sprite.setTexture(`${rt.prefix}-${rt.facing}-0`).setDepth(rt.sprite.y);
   }
@@ -3778,7 +3701,7 @@ export class DormScene extends Phaser.Scene {
         // personal space: when you crowd an idle resident, they turn to face you
         // and shuffle one free tile aside (a short 2-step walk)
         const d = Phaser.Math.Distance.Between(s.x, s.y, this.player.x, this.player.y);
-        if (d < 20 && time >= rt.nextShuffle && !this.editMode && !this.cinematic) {
+        if (d < 20 && time >= rt.nextShuffle && !this.editMode && !this.cinematic && rt.block.place !== "firepit") {
           rt.nextShuffle = time + 4000;
           rt.facing =
             Math.abs(this.player.x - s.x) > Math.abs(this.player.y - s.y)
@@ -4158,7 +4081,7 @@ export class DormScene extends Phaser.Scene {
       this.firePitOn = lit;
       if (this.firePitLight) { this.lighting.remove(this.firePitLight); this.firePitLight = null; }
       if (lit) this.firePitLight = this.light({
-        x: t(FIRE_PIT.x + 0.5), y: t(FIRE_PIT.y + 0.6), color: 0xff9a5c, radius: 90, flicker: true, poolDy: 26,
+        x: t(FIRE_PIT.x + 0.5), y: t(FIRE_PIT.y + 0.6), color: 0xff9a5c, radius: 90, flicker: true, poolDy: 26, outdoor: true,
         clip: { x: t(BACKYARD.x - 1), y: t(BACKYARD.y - 1), w: t(BACKYARD.w + 2), h: t(BACKYARD.h + 2) },
       });
     }
@@ -4172,15 +4095,21 @@ export class DormScene extends Phaser.Scene {
     }
     if (event === "volley" && this.volleyBall) {
       const f = (time % 1600) / 1600, forward = Math.floor(time / 1600) % 2 === 0;
-      this.volleyBall.setPosition(t(BACKYARD.x + 13) + (forward ? -1 : 1) * f * 60 + (forward ? 30 : -30), t(BACKYARD.y + 12) - Math.sin(f * Math.PI) * 70);
+      // ball arcs over the net between the north and south pairs; its shadow shrinks as it rises
+      const k = forward ? f : 1 - f;
+      const gx = t(BACKYARD.x + 12.2) + k * 48, gy = t(BACKYARD.y + 11.4) + k * t(3.4);
+      const lift = Math.sin(f * Math.PI) * 64;
+      this.volleyBall.setPosition(Math.round(gx / 2) * 2, Math.round((gy - 14 - lift) / 2) * 2).setDepth(t(BACKYARD.y + 16));
+      const sh = 1 - (lift / 64) * 0.55;
+      this.volleyShadow?.setPosition(Math.round(gx / 2) * 2, Math.round(gy / 2) * 2).setScale(sh).setAlpha(0.25 + 0.2 * sh);
     }
     if (event === "bbq") for (const [i, puff] of this.grillSmoke.entries()) {
       const f = ((time + i * 500) % 2000) / 2000;
       puff.setPosition(this.grill!.x + i * 3, this.grill!.y - 24 - f * 30).setAlpha(0.5 * (1 - f)).setVisible(true);
     } else for (const puff of this.grillSmoke) puff.setVisible(false);
     // fireflies on summer nights; drifting leaves in autumn
-    const summer = leafPhaseForMonth(new Date().getMonth() + 1) === "green";
-    const autumn = leafPhaseForMonth(new Date().getMonth() + 1) === "autumn";
+    const summer = leafPhaseForMonth(currentMonth()) === "green";
+    const autumn = leafPhaseForMonth(currentMonth()) === "autumn";
     const motesOn = (summer && (hour >= 20 || hour < 5)) || autumn;
     for (const [i, mote] of this.backyardMotes.entries()) {
       mote.setVisible(motesOn);
@@ -4213,13 +4142,17 @@ export class DormScene extends Phaser.Scene {
     for (const s of this.eventStudents) s.destroy();
     this.eventStudents = [];
     this.volleyBall?.destroy(); this.volleyBall = null;
+    this.volleyShadow?.destroy(); this.volleyShadow = null;
     if (!event || !this.textures.exists("stu-0-down-0")) { this.eventKey = event || ""; return; }
     const spots: Array<[number, number, number, string]> = event === "bbq"
       ? [[BACKYARD.x + 1.6, BACKYARD.y + 9.4, 0, "right"], [BACKYARD.x + 3.4, BACKYARD.y + 9.4, 1, "left"], [BACKYARD.x + 2.5, BACKYARD.y + 10.8, 2, "up"]]
-      : [[BACKYARD.x + 11.5, BACKYARD.y + 11.5, 3, "right"], [BACKYARD.x + 11.5, BACKYARD.y + 14.5, 4, "right"], [BACKYARD.x + 14.5, BACKYARD.y + 11.5, 5, "left"], [BACKYARD.x + 14.5, BACKYARD.y + 14.5, 6, "left"]];
+      : [[BACKYARD.x + 12, BACKYARD.y + 11.2, 3, "down"], [BACKYARD.x + 14, BACKYARD.y + 11.2, 4, "down"], [BACKYARD.x + 12, BACKYARD.y + 14.8, 5, "up"], [BACKYARD.x + 14, BACKYARD.y + 14.8, 6, "up"]];
     for (const [x, y, stu, facing] of spots)
       this.eventStudents.push(this.add.sprite(t(x), t(y), `stu-${stu}-${facing}-0`).setOrigin(0.5, 0.85).setDepth(t(y)));
-    if (event === "volley") this.volleyBall = this.add.image(0, 0, "campus-frisbee").setTint(0xf3ead2).setDepth(t(BACKYARD.y + 13));
+    if (event === "volley") {
+      this.volleyShadow = this.add.image(0, 0, "campus-ball-shadow").setDepth(1.5);
+      this.volleyBall = this.add.image(0, 0, "campus-ball");
+    }
     if (event === "bbq" && !this.grillSmoke.length)
       for (let i = 0; i < 3; i++) this.grillSmoke.push(this.add.rectangle(0, 0, 5, 7, 0xe5ddd0, 0.5).setDepth(t(BACKYARD.y + 9)).setVisible(false));
   }

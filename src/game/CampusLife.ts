@@ -10,6 +10,7 @@ import type { PopupPayload } from "@/data/dorm";
 import { buildCharTextures } from "./textures";
 import { DEFAULT_LOOK } from "@/data/avatar";
 import type { Light, Lighting } from "./lighting";
+import { currentMonth } from "@/lib/timeStore";
 
 type Point = { x: number; y: number };
 type Student = {
@@ -56,7 +57,8 @@ export class CampusLife {
   private date = "";
   private windowLights: Light[] = [];
   private stringLights: Light[] = [];
-  private windows: Phaser.GameObjects.Rectangle[] = [];
+  private windows: Phaser.GameObjects.Container[] = [];
+  private sign!: Phaser.GameObjects.Text;
   private strings: Phaser.GameObjects.Graphics;
   private clockLight: Light;
   private windowOn = false;
@@ -71,7 +73,8 @@ export class CampusLife {
   private frisbee: Phaser.GameObjects.Image;
   private frisbeePair: Phaser.GameObjects.Sprite[] = [];
   private random = seededRandom("campus-life");
-  private leafPhase = leafPhaseForMonth(new Date().getMonth() + 1);
+  private leafPhase = leafPhaseForMonth(currentMonth());
+  private oak: Phaser.GameObjects.Sprite | null = null;
   private leaves: Phaser.GameObjects.Rectangle[] = [];
   private barista: Phaser.GameObjects.Sprite;
 
@@ -79,7 +82,7 @@ export class CampusLife {
     const s = scene;
     s.add.sprite(24 * T, 50 * T, "campus-library").setOrigin(0, 1).setDepth(49.5 * T);
     // Labels are mounted on the library face and cart fascia, never on the floor.
-    s.add.text(40.5 * T, 46.8 * T, "MESSING LIBRARY", this.textStyle(20)).setOrigin(0.5).setDepth(50 * T);
+    this.sign = s.add.text(40.5 * T, 46.8 * T, "MESSING LIBRARY", this.textStyle(20)).setOrigin(0.5).setDepth(50 * T);
     const steps = s.add.graphics().setDepth(1);
     for (let y = 50 * T; y < 52 * T; y += 8) {
       steps.fillStyle(0xb6baad).fillRect(35 * T, y, 12 * T, 8);
@@ -90,11 +93,16 @@ export class CampusLife {
     this.bell = s.add.container(bx, by, [s.add.rectangle(0, 0, 18, 20, 0xd7b367), s.add.rectangle(0, 10, 26, 4, 0x947341), s.add.rectangle(0, 14, 4, 4, 0x493b32)]).setDepth(50 * T + 1);
     this.clockLight = lighting.add({ ...this.clockCenter, color: 0xf5d392, radius: 32, pool: false, clip: { x: this.clockCenter.x - 34, y: this.clockCenter.y - 34, w: 68, h: 68 } });
     for (const x of [27.3, 31.85, 48.9, 53.5]) {
-      this.windows.push(s.add.rectangle(x * T, 47.6 * T, 64, 68, 0xf3ca79, 0.55).setDepth(4901).setBlendMode(Phaser.BlendModes.ADD).setVisible(false));
+      // lit panes: normal blend above the darkness — solid warm fill + lighter cross mullion (2 tones, hard edges)
+      this.windows.push(s.add.container(x * T, 47.6 * T, [
+        s.add.rectangle(0, 0, 60, 64, 0xf2b866),
+        s.add.rectangle(0, 0, 4, 64, 0xffe0a0),
+        s.add.rectangle(0, -4, 60, 4, 0xffe0a0),
+      ]).setDepth(4901).setVisible(false));
     }
     const oak = CAMPUS_PROPS.find((p) => p.id === "oak");
     // 65% scale: the canopy stays well below the library steps and off the entrance axis
-    if (oak) s.add.sprite((oak.x + 0.5) * T, (oak.y + 1) * T, `campus-oak-${this.leafPhase}`).setOrigin(0.5, 1).setScale(0.65).setDepth((oak.y + 1) * T);
+    if (oak) this.oak = s.add.sprite((oak.x + 0.5) * T, (oak.y + 1) * T, `campus-oak-${this.leafPhase}`).setOrigin(0.5, 1).setScale(0.65).setDepth((oak.y + 1) * T);
     for (const p of CAMPUS_PROPS) {
       const key = p.id.startsWith("picnic") ? "campus-picnic" : p.id.startsWith("bench") ? "campus-bench"
         : p.id.startsWith("bikes") ? "campus-bikerack" : p.id === "trash" ? "campus-trash" : "";
@@ -154,7 +162,8 @@ export class CampusLife {
     const catStart = center(PROFESSOR_ANCHORS[catPlace]);
     this.professorLocation = catPlace;
     this.professor = s.add.sprite(catStart.x, catStart.y, "campus-professor-0").setOrigin(0.5, 1).setDepth(catStart.y + 10);
-    if (this.leafPhase === "autumn" || this.leafPhase === "blossom") for (let i = 0; i < 8; i++) this.leaves.push(s.add.rectangle(0, 0, 4, 2, this.leafPhase === "autumn" ? 0xd78b45 : 0xefb8c8).setDepth(1850));
+    for (let i = 0; i < 8; i++) this.leaves.push(s.add.rectangle(0, 0, 4, 2, 0xd78b45).setDepth(1850).setVisible(false));
+    this.applyLeafPhase();
     for (const [x, y] of [[61, 38.9], [64.4, 51.8]] as const) for (let i = 0; i < 3; i++) {
       const puff = s.add.rectangle((x + i * 0.15) * T, y * T, 4, 6, 0xe5ddd0, 0.5).setDepth(1900);
       s.tweens.add({ targets: puff, y: y * T - 24, alpha: 0, duration: 1800, delay: i * 550, repeat: -1, ease: "Stepped", easeParams: [5] });
@@ -162,12 +171,21 @@ export class CampusLife {
     this.refresh();
   }
 
+  /** oak texture + falling leaves follow the (dev-overridable) month */
+  private applyLeafPhase() {
+    const phase = leafPhaseForMonth(currentMonth());
+    this.leafPhase = phase;
+    this.oak?.setTexture(`campus-oak-${phase}`);
+    const falling = phase === "autumn" || phase === "blossom";
+    for (const l of this.leaves) l.setFillStyle(phase === "autumn" ? 0xd78b45 : 0xefb8c8).setVisible(falling);
+  }
+
   private textStyle(fontSize: number): Phaser.Types.GameObjects.Text.TextStyle {
     return { fontFamily: '"Pixelify Sans", sans-serif', fontSize: `${fontSize}px`, color: "#fff3cf", backgroundColor: "#293c3b", padding: { x: 3, y: 2 } };
   }
   private lamp(x: number, y: number) {
     this.scene.add.sprite(x * T, y * T, "lamppost").setOrigin(0.5, 1).setDepth(y * T);
-    this.lighting.add({ x: x * T, y: y * T - 65, color: 0xffd39b, radius: 110, poolDy: 65, clip: OUTDOOR_CLIP });
+    this.lighting.add({ x: x * T, y: y * T - 65, color: 0xffd39b, radius: 110, poolDy: 65, outdoor: true, clip: OUTDOOR_CLIP });
   }
   private makeAnimals(count: number, kind: string, tiles: Point[]) {
     return Array.from({ length: count }, (_, i): Animal => {
@@ -241,14 +259,14 @@ export class CampusLife {
       this.windowLights.forEach((l) => this.lighting.remove(l)); this.windowLights = [];
       if (winOn) for (const w of this.windows) {
         this.windowLights.push(this.lighting.add({ x: w.x, y: w.y, color: 0xf4b966, radius: 32, pool: false, clip: { x: w.x - 32, y: w.y - 20, w: 64, h: 40 } }));
-        this.windowLights.push(this.lighting.add({ x: w.x, y: 50.5 * T, color: 0xf4b966, radius: 90, poolDy: 0, clip: OUTDOOR_CLIP }));
+        this.windowLights.push(this.lighting.add({ x: w.x, y: 50.5 * T, color: 0xf4b966, radius: 90, poolDy: 0, outdoor: true, clip: OUTDOOR_CLIP }));
       }
     }
     const lightsOn = stringLightsOn(hour);
     if (lightsOn !== this.stringsOn) {
       this.stringsOn = lightsOn;
       this.stringLights.forEach((l) => this.lighting.remove(l)); this.stringLights = [];
-      if (lightsOn) for (const x of [8, 75]) for (let i = 0; i < 8; i++) this.stringLights.push(this.lighting.add({ x: (x + i * 0.7) * T, y: (50.2 + i * 0.48 + Math.sin(i / 7 * Math.PI) * 0.6) * T, color: i % 2 ? 0xe4ac75 : 0xf0d88f, radius: 32, pool: false, twinkle: i * 200, clip: OUTDOOR_CLIP }));
+      if (lightsOn) for (const x of [8, 75]) for (let i = 0; i < 8; i++) this.stringLights.push(this.lighting.add({ x: (x + i * 0.7) * T, y: (50.2 + i * 0.48 + Math.sin(i / 7 * Math.PI) * 0.6) * T, color: i % 2 ? 0xe4ac75 : 0xf0d88f, radius: 32, pool: false, twinkle: i * 200, outdoor: true, clip: OUTDOOR_CLIP }));
     }
     const hk = `${date}:${hour}`;
     if (hk !== this.hourKey) {
@@ -289,9 +307,16 @@ export class CampusLife {
     this.hooks.onPet();
   }
   update(time: number, delta: number, player: Point) {
-    if (time >= this.nextRefresh) { this.nextRefresh = time + 1000; this.refresh(); }
+    if (time >= this.nextRefresh) {
+      this.nextRefresh = time + 1000;
+      this.refresh();
+      if (leafPhaseForMonth(currentMonth()) !== this.leafPhase) this.applyLeafPhase();
+    }
     const view = this.scene.cameras.main.worldView;
-    this.windows.forEach((w) => w.setAlpha(this.lighting.nightAmount * 0.45));
+    const night = this.lighting.nightAmount;
+    this.windows.forEach((w) => w.setAlpha(Math.min(1, night * 1.4)));
+    // the sign rides above the darkness at night so its cream letters stay readable on the dark brick
+    this.sign.setDepth(night > 0.3 ? 4902 : 50 * T);
     this.barista.setVisible(this.hooks.getHour() >= 6 && this.hooks.getHour() < 22);
     for (const [i, st] of this.students.entries()) {
       if (!st.sprite.visible) continue;

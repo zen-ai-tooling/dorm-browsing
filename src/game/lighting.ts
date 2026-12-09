@@ -1,6 +1,6 @@
 import * as Phaser from "phaser";
 import { DARKNESS_ALPHA, DARKNESS_COLOR } from "./timeOfDay";
-import { saturatedPoolColor } from "./lightColor";
+import { outdoorPoolColor, saturatedPoolColor } from "./lightColor";
 
 /**
  * Night lighting: one world-sized RenderTexture MULTIPLIED over the world, filled with
@@ -56,6 +56,8 @@ export interface LightSpec {
   disco?: boolean;
   /** pool strength multiplier (1 → alpha 0.2 at full night) */
   strength?: number;
+  /** on grass/stone: red-shifted tint, 0.6× pool alpha, 1.2× cut-out so the real ground colour shows */
+  outdoor?: boolean;
 }
 
 export interface Light {
@@ -81,6 +83,8 @@ const POOL_SQUASH = 0.87;
 
 /** light textures come in 8px radius buckets so every art pixel stays whole */
 const bucketFor = (radius: number) => Math.max(8, Math.round(radius / 8) * 8);
+const OUTDOOR_POOL_K = 0.6;
+const cutRadius = (spec: LightSpec) => (spec.outdoor ? spec.radius * 1.2 : spec.radius);
 
 export class Lighting {
   private scene: Phaser.Scene;
@@ -166,11 +170,12 @@ export class Lighting {
     const y = (spec.follow?.y ?? spec.y) + (spec.dy ?? 0);
     const bucket = bucketFor(spec.radius);
     this.ensureTextures(bucket);
+    this.ensureTextures(bucketFor(cutRadius(spec)));
     let pool: Phaser.GameObjects.Image | null = null;
     if (spec.pool !== false) {
       pool = this.scene.add
         .image(x, y, spec.strip ? "light-strip" : `light-p-${bucket}`)
-        .setTint(saturatedPoolColor(spec.color))
+        .setTint(spec.outdoor ? outdoorPoolColor(spec.color) : saturatedPoolColor(spec.color))
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(POOL_DEPTH)
         .setAlpha(0)
@@ -294,7 +299,7 @@ export class Lighting {
       } else if (l.spec.twinkle !== undefined) {
         k = Math.floor((now + l.spec.twinkle) / 700) % 2 === 0 ? 1 : 0.55;
       }
-      l.pool.setAlpha(POOL_ALPHA * (l.spec.strength ?? 1) * k * this.night);
+      l.pool.setAlpha(POOL_ALPHA * (l.spec.strength ?? 1) * (l.spec.outdoor ? OUTDOOR_POOL_K : 1) * k * this.night);
     } else {
       l.flecks.forEach((f) => f.setVisible(on));
     }
@@ -372,8 +377,7 @@ export class Lighting {
       l.cutX = l.x;
       l.cutY = l.y;
       l.drawnCutAlpha = l.cutAlpha;
-      const b = bucketFor(l.spec.radius);
-      const S = b * 2;
+      const b = bucketFor(cutRadius(l.spec));
       this.stamp.setTexture(`light-m-${b}`).setAlpha(l.cutAlpha);
       const clip = this.clipFor(l);
       let cx = l.x;

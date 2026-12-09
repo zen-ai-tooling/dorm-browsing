@@ -1,3 +1,4 @@
+import { HIDDEN_NOTES, SNACKS } from "@/data/delight";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CircleHelp,
@@ -97,6 +98,8 @@ const DormGame = () => {
     door,
     roomLayout,
     readingList,
+    snacksTried,
+    notesFound,
   } = usePlayerState();
   const [trayTab, setTrayTab] = useState<TrayTab>("furniture");
   /** placed colours, so thumbnails only rebuild when a recolor actually changes something */
@@ -263,6 +266,30 @@ const DormGame = () => {
               Sign out
             </button>
           )}
+          <details className="rounded-[3px] border-2 border-ink bg-panel-foreground/5 px-2 py-1">
+            <summary className="cursor-pointer font-body text-xs font-bold text-panel-foreground">
+              Snacks tried {snacksTried.length}/{SNACKS.length}
+            </summary>
+            <div className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
+              {SNACKS.map((sn) => (
+                <p key={sn.id} className="font-body text-[11px] leading-snug text-panel-muted">
+                  {snacksTried.includes(sn.id) ? <span className="font-bold text-panel-foreground">{sn.name}</span> : "???"}
+                </p>
+              ))}
+            </div>
+          </details>
+          <details className="rounded-[3px] border-2 border-ink bg-panel-foreground/5 px-2 py-1">
+            <summary className="cursor-pointer font-body text-xs font-bold text-panel-foreground">
+              Notes found {notesFound.length}/{HIDDEN_NOTES.length}
+            </summary>
+            <div className="mt-1 max-h-40 space-y-1 overflow-y-auto">
+              {HIDDEN_NOTES.map((n) => (
+                <p key={n.id} className="font-body text-[11px] leading-snug text-panel-muted">
+                  {notesFound.includes(n.id) ? <><span className="font-bold text-panel-foreground">“{n.text}”</span> — {n.where}</> : "???"}
+                </p>
+              ))}
+            </div>
+          </details>
           {readingList.length > 0 ? (
             <details className="rounded-[3px] border-2 border-ink bg-panel-foreground/5 px-2 py-1">
               <summary className="cursor-pointer font-body text-xs font-bold text-panel-foreground">

@@ -161,6 +161,34 @@ export const buildCampusTextures = (scene: Phaser.Scene) => {
       : [0x6e9854, 0x406541, 0x9db76b, 0x223822];
     panel(g, 73, 70, 15, 73, 0x85614b, 0x513e37, 0xa7805c);
     r(g, 68, 138, 25, 5, 0x513e37);
+    if (phase === "snow") {
+      // winter: bare limbs in bark tones, stepped twig ends, snow caps only on their top edges
+      const limb = (x0: number, y0: number, x1: number, y1: number, w: number) => {
+        const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 2));
+        for (let i = 0; i <= n; i++) {
+          const x = Math.round((x0 + (x1 - x0) * i / n) / 2) * 2, y = Math.round((y0 + (y1 - y0) * i / n) / 2) * 2;
+          const ww = Math.max(2, Math.round(w * (1 - i / n * 0.6) / 2) * 2);
+          r(g, x - ww / 2 - 2, y - 2, ww + 4, ww + 4, 0x3a2c27);
+          r(g, x - ww / 2, y, ww, ww, i % 5 === 0 ? 0xa7805c : 0x85614b);
+          r(g, x - ww / 2, y + ww - 2, ww, 2, 0x513e37);
+          if (i % 2 === 0 && i > 1 && Math.abs(x1 - x0) > Math.abs(y1 - y0) * 0.4) r(g, x - ww / 2, y - 2, ww, 2, 0xffffff);
+        }
+      };
+      const LIMBS: Array<[number, number, number, number, number]> = [
+        [80, 76, 30, 42, 10], [80, 72, 60, 14, 9], [80, 72, 104, 12, 9], [80, 78, 132, 40, 10],
+      ];
+      for (const [x0, y0, x1, y1, w] of LIMBS) {
+        limb(x0, y0, x1, y1, w);
+        // stepped twig ends
+        limb(x1, y1, x1 - 10, y1 - 10, 4); limb(x1, y1, x1 + 10, y1 - 8, 4);
+        r(g, x1 - 12, y1 - 14, 4, 2, 0xffffff); r(g, x1 + 8, y1 - 12, 4, 2, 0xffffff);
+      }
+      limb(48, 54, 36, 62, 4); limb(116, 54, 128, 60, 4);
+      // snow ring at the base
+      for (let x = 58; x < 104; x += 2) r(g, x, 140 + (x < 66 || x > 94 ? 2 : 0), 2, 4, x % 6 === 0 ? 0xdfe7ea : 0xffffff);
+      foot(g, 80, 144, 22);
+      return;
+    }
     const all = [...OAK_BLOBS, ...OAK_TUFTS];
     for (const [x, y, rad] of all) disk(g, x, y, rad + 2, ink); // 1px-art outline (2 canvas px)
     for (const [x, y, rad] of all) disk(g, x, y, rad, shade);
@@ -297,12 +325,21 @@ export const buildCampusTextures = (scene: Phaser.Scene) => {
     r(g, 0, 1, 4, 2, WOOD_SH); r(g, 60, 1, 4, 2, WOOD_SH);
   });
   // Volleyball net (always up in the backyard).
-  make(scene, "campus-net", 6, 22, (g) => {
-    r(g, 0, 0, 2, 22, WOOD_SH); r(g, 4, 0, 2, 22, WOOD_SH);
-    for (let y = 2; y < 20; y += 3) r(g, 1, y, 4, 1, 0xd8cfc2);
-    for (const x of [2, 3]) r(g, x, 2, 1, 18, 0xd8cfc2);
-    r(g, 0, 1, 6, 1, 0xf3ead2);
+  // volleyball net: two posts + a 3-tile mesh band (white tape on top), hard 1px grid
+  make(scene, "campus-net", 50, 24, (g) => {
+    for (const x of [0, 47]) { r(g, x, 0, 3, 24, WOOD_SH); r(g, x + 1, 0, 1, 24, WOOD); r(g, x, 0, 3, 1, WOOD_HI); }
+    for (let x = 3; x < 47; x += 3) r(g, x, 4, 1, 9, 0xd8cfc2);
+    for (let y = 4; y < 13; y += 3) r(g, 3, y, 44, 1, 0xd8cfc2);
+    r(g, 3, 2, 44, 2, 0xf3ead2); r(g, 3, 3, 44, 1, 0xc9bfae);
+    r(g, 3, 13, 44, 1, 0xb9ae9c);
   });
+  // volleyball: 6×6, white with one panel line + a small ground shadow
+  make(scene, "campus-ball", 6, 6, (g) => {
+    r(g, 1, 0, 4, 6, 0xf6f1e4); r(g, 0, 1, 6, 4, 0xf6f1e4);
+    r(g, 1, 5, 4, 1, 0xc9c0ad); r(g, 5, 1, 1, 4, 0xc9c0ad);
+    r(g, 1, 2, 4, 1, 0x7a8a9e); r(g, 2, 1, 1, 1, 0xffffff);
+  });
+  make(scene, "campus-ball-shadow", 7, 2, (g) => { r(g, 1, 0, 5, 2, 0x2c3a26); r(g, 0, 0, 7, 1, 0x2c3a26); });
   // BBQ grill.
   make(scene, "campus-grill", 14, 18, (g) => {
     panel(g, 2, 4, 10, 7, 0x3c4048, 0x23262c, 0x5a6068);
@@ -2079,3 +2116,70 @@ export const buildTextures = (scene: Phaser.Scene) => {
 
 
 
+
+/* ---------------- Delight Pack art (hard-edged, 3-tone) ---------------- */
+export const buildDelightTextures = (scene: Phaser.Scene) => {
+  // folded note 6×5 + 1-frame shimmer
+  for (let f = 0; f < 2; f++) make(scene, `note-fold-${f}`, 6, 5, (g) => {
+    r(g, 0, 0, 6, 5, 0xb8a888);
+    r(g, 0, 0, 5, 4, 0xf3e8c8);
+    r(g, 1, 1, 3, 1, 0xc9b994);
+    r(g, 5, 0, 1, 1, f ? 0xffffff : 0xd8cba8);
+    if (f) { r(g, 0, 0, 1, 1, 0xffffff); r(g, 2, 2, 1, 1, 0xffffff); }
+  });
+  // microwave (sits on the counter)
+  make(scene, "microwave", 18, 11, (g) => {
+    r(g, 0, 0, 18, 11, INK);
+    r(g, 1, 1, 16, 9, 0xd5d2c8);
+    r(g, 1, 9, 16, 1, 0x9c998f);
+    r(g, 2, 2, 10, 7, 0x3b4146);
+    r(g, 3, 3, 4, 1, 0x6c767c);
+    r(g, 13, 2, 3, 3, 0x1e2a22);
+    r(g, 13, 6, 3, 1, 0x9c998f); r(g, 13, 8, 3, 1, 0x9c998f);
+  });
+  // kettle
+  make(scene, "kettle", 10, 9, (g) => {
+    r(g, 1, 2, 8, 7, INK);
+    r(g, 2, 3, 6, 5, 0xc85a4a);
+    r(g, 2, 7, 6, 1, 0x8e3a33);
+    r(g, 3, 3, 2, 2, 0xe88a74);
+    r(g, 3, 0, 4, 2, INK); r(g, 4, 1, 2, 1, 0x3a3a3a);
+    r(g, 0, 4, 2, 1, INK); r(g, 8, 4, 2, 1, INK);
+  });
+  // steam puff, 3 stepped sizes
+  for (let f = 0; f < 3; f++) make(scene, `steam-${f}`, 6, 6, (g) => {
+    const s = 2 + f * 2;
+    const o = Math.floor((6 - s) / 2);
+    r(g, o, o, s, s, 0xf4f0e8);
+    if (s > 2) r(g, o, o + s - 1, s, 1, 0xd3cec4);
+  });
+  // elevator: brushed steel doors (closed / half / open), 2 tiles wide on the back-wall face
+  for (let f = 0; f < 3; f++) make(scene, `elevator-${f}`, 34, 30, (g) => {
+    r(g, 0, 0, 34, 30, INK);
+    r(g, 1, 1, 32, 29, 0x6d7276); // frame
+    r(g, 1, 1, 32, 1, 0x9aa1a5);
+    r(g, 3, 3, 28, 27, 0x15121c); // shaft (dark doorway)
+    if (f === 2) {
+      // party lights in the dark doorway
+      const c = [0xf07ab8, 0x7fd1e8, 0xf2d06b, 0x9be39b];
+      for (let i = 0; i < 6; i++) r(g, 5 + i * 4, 6 + (i % 2) * 2, 2, 2, c[i % 4]!);
+      r(g, 3, 27, 28, 3, 0x2a2233);
+    }
+    const open = f === 0 ? 0 : f === 1 ? 6 : 13;
+    for (const side of [0, 1]) {
+      const w = 14 - open;
+      if (w <= 0) continue;
+      const x = side === 0 ? 3 : 31 - w;
+      r(g, x, 3, w, 27, 0xa9b0b3);
+      r(g, x, 3, w, 1, 0xd5dadb);
+      for (let y = 6; y < 29; y += 4) r(g, x + 1, y, Math.max(1, w - 2), 1, 0x949b9f); // brushed lines
+      r(g, side === 0 ? x + w - 1 : x, 3, 1, 27, 0x7b8286);
+    }
+  });
+  make(scene, "elevator-panel", 6, 10, (g) => {
+    r(g, 0, 0, 6, 10, INK);
+    r(g, 1, 1, 4, 8, 0x9aa1a5);
+    r(g, 2, 2, 2, 2, 0xf2d06b);
+    r(g, 2, 6, 2, 2, 0xd5dadb);
+  });
+};
